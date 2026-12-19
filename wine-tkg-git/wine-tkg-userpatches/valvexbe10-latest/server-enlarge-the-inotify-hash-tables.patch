@@ -1,0 +1,63 @@
+From: Drovolon <me@drovolon.org>
+Date: Thu, 17 Dec 2026 15:39:01 -0800
+Subject: [PATCH] server: Make inotify hash tables bigger.
+
+When a program watches a directory with ReadDirectoryChangesW and
+bWatchSubtree=true, Wine saves the subtree flag and creates an inotify
+watch for that directory, tracking it in a 31-bucket hash table.
+
+When a program opens a directory D, Wine checks if D needs an inotify
+watch in `dir_add_to_existing_notify`. First it checks the hash table
+for D (returning early if found), then it checks for D's parent.
+Assuming the parent is in the hash table, it checks the earlier
+bWatchSubtree flag to see if D needs its own inotify watch, adds it to
+the hash table, and so forth.
+
+This has pathological performance in a large, recursively watched
+directory tree. When scanning all files in such a tree, with only 31
+buckets, hash collisions degrade hashtable lookups to O(n), making the
+enumeration O(n^2), where n is the number of directories.
+
+Because this all happens in the wineserver, unrelated requests are
+impacted as well. A full scan of a tree of ~1mil directories takes about
+30 minutes, while the wineserver is pegged at 100% of a cpu core, which
+affects the latency of other calls as well. Practically, for a game like
+FFXIV, that's minutes of framerate issues, as reported by our users.
+
+(I keep stating ~1mil because my project has a small handful of users
+with trees approaching that, that we recursively watch, then fully scan,
+at game startup :-) )
+
+This patch switches from 31 buckets to 65,537 buckets (still a prime
+modulus for the hashtable) for both the inode and watch descriptor
+hashtables. This costs ~2 MiB wineserver memory IF inotify is in use.
+
+This is still technically O(n^2) worst case, but at 65,537, for 1mil
+dirs, each bucket will have about 15 entries. This should scale fine
+into the tens of millions. I think inotify watch system limits will
+become an issue well before this hashtable becomes problematic again.
+
+Here are approximate benchmark figures for a recursively-watched full
+directory scan, stock vs patched (empty directories in tmpfs):
+
+| Directories | Stock (31) | Patched (65,537) |
+|---:|---:|---:|
+| 100k (realistic workload) | 7.76 s | 3.15 s |
+| 1mil (our archivist users) | 30.35 min | 31.41 s |
+
+---
+ server/change.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/server/change.c b/server/change.c
+--- a/server/change.c
++++ b/server/change.c
+@@ -415,7 +415,7 @@
+
+ #ifdef HAVE_SYS_INOTIFY_H
+
+-#define HASH_SIZE 31
++#define HASH_SIZE 65537
+
+ struct inode {
+     struct list ch_entry;    /* entry in the children list */
