@@ -16,12 +16,12 @@ while getopts ":hcplefiS:" flag; do
         i) xiv_disableicu=1;;
         h)
             echo "usage: xiv-staging.sh [OPTION...]"
-            echo "For wine-staging 10.16 and later. Use xiv-setup.sh for earlier versions or valve wine"
-            echo ""
+            echo "For wine-staging 10.16 and later. You may need to rename some patch files in userpatches/staging"
+            echo "  if not using the latest version."
             echo "Main flags:"
             echo "  -c              clean up the repo and set it to a default state."
             echo "  -p              disable protonify patchset"
-            echo "  -S <version>    set staging version. Must be a valid tag or commit hash (v10.16)"
+            echo "  -S <version>    set staging version. Must be a valid tag or commit hash (v11.23)"
             echo "  -l              disable lsteamclient patches"
             echo "  -f              build with esync & fsync instead of ntsync"
             echo "  -e              build with esync instead of ntsync"
@@ -42,7 +42,7 @@ echo "Setting up environment for Wine-XIV build"
 rm -f wine-tkg-userpatches/*.mypatch
 rm -f wine-tkg-userpatches/*.myrevert
 
-sed -i "s/LOCAL_PRESET=\"\(.*\)\"/LOCAL_PRESET=\"\"/" customization.cfg
+sed -i "s/LOCAL_PRESET=\"\(.*\)\"/LOCAL_PRESET=\"none\"/" customization.cfg
 sed -i 's/_NOLIB32="false"/_NOLIB32="wow64"/' wine-tkg-profiles/advanced-customization.cfg
 if [ "$xiv_protonify" == "0" ]; then
     sed -i "s/_protonify=\"\(.*\)\"/_protonify=\"false\"/" customization.cfg
